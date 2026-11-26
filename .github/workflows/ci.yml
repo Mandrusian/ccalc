@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config libraylib-dev
+
+      - name: Configure and build (core only, BUILD_GUI=OFF)
+        run: |
+          cmake -S . -B build-core -G Ninja -DBUILD_GUI=OFF
+          cmake --build build-core
+
+      - name: Test (core only)
+        run: ctest --test-dir build-core --output-on-failure -V
+
+      - name: Configure and build (full GUI, BUILD_GUI=ON)
+        run: |
+          cmake -S . -B build-gui -G Ninja -DBUILD_GUI=ON
+          cmake --build build-gui
+
+      - name: Test and CLI smoke checks
+        run: |
+          ctest --test-dir build-gui --output-on-failure -V
+          ./build-gui/ccalc --check
+          test "$(./build-gui/ccalc --eval "2 + 3 * (4 - 1)")" = "11"
+          test "$(./build-gui/ccalc --eval "sin(30) + cos(60)")" = "1"
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: brew install cmake ninja pkg-config raylib
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -G Ninja -DBUILD_GUI=ON
+          cmake --build build
+
+      - name: Test and CLI smoke checks
+        run: |
+          ctest --test-dir build --output-on-failure -V
+          ./build/ccalc --check
+          test "$(./build/ccalc --eval "2 + 3 * (4 - 1)")" = "11"
+          test "$(./build/ccalc --eval "sin(30) + cos(60)")" = "1"

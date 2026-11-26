@@ -1,0 +1,12 @@
+build/
+build-*/
+cmake-build-*/
+.DS_Store
+*.o
+*.a
+*.so
+*.dylib
+*.exe
+.vscode/
+.idea/
+compile_commands.json
