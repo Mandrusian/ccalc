@@ -35,7 +35,7 @@ A cross-platform **C++20** and **Raylib 6.0** scientific calculator featuring a 
 ### Prerequisites
 - CMake `>= 3.22` and a C++20 compiler (Clang, GCC, or MSVC)
 - Ninja (optional, recommended)
-- Raylib 6.0 (`brew install raylib` on macOS, or `libraylib-dev` on Linux; optional if building with `-DBUILD_GUI=OFF`)
+- Raylib 5.5 / 6.0 (`brew install raylib` on macOS, or `libraylib-dev` / building Raylib 6.0 from source on Linux; optional if building with `-DBUILD_GUI=OFF`)
 
 ### Build & Run Tests
 ```bash

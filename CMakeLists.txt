@@ -57,7 +57,7 @@ if(BUILD_GUI)
                 ${EGL_LIB}
         )
     else()
-        find_package(raylib 6.0 QUIET)
+        find_package(raylib 5.5 QUIET)
         if(TARGET raylib)
             set(CCALC_RAYLIB_TARGET raylib)
         else()

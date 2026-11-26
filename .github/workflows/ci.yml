@@ -15,7 +15,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build pkg-config libraylib-dev
+          sudo apt-get install -y cmake ninja-build pkg-config git libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
 
       - name: Configure and build (core only, BUILD_GUI=OFF)
         run: |
@@ -24,6 +24,21 @@ jobs:
 
       - name: Test (core only)
         run: ctest --test-dir build-core --output-on-failure -V
+
+      - name: Build and install Raylib 6.0
+        run: |
+          git clone --depth 1 --branch 6.0 https://github.com/raysan5/raylib.git /tmp/raylib
+          cmake -S /tmp/raylib -B /tmp/raylib-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr/local \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DBUILD_SHARED_LIBS=ON \
+            -DBUILD_EXAMPLES=OFF \
+            -DBUILD_GAMES=OFF
+          cmake --build /tmp/raylib-build
+          sudo cmake --install /tmp/raylib-build
+          sudo ldconfig
+          rm -rf /tmp/raylib /tmp/raylib-build
 
       - name: Configure and build (full GUI, BUILD_GUI=ON)
         run: |
