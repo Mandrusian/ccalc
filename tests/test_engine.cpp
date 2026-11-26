@@ -5,6 +5,7 @@
 #include <iostream>
 #include <numbers>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -356,6 +357,20 @@ int main() {
         const auto res = eng.evaluate();
         CHECK_TRUE(res.ok);
         CHECK_NEAR(res.value, 2.0, 1e-12);
+
+        eng.clear();
+        eng.append_token("sin(-30)");
+        eng.toggle_sign();
+        CHECK_EQ(eng.display(), std::string("sin(30)"));
+        const auto trig_res = eng.evaluate();
+        CHECK_TRUE(trig_res.ok);
+        CHECK_NEAR(trig_res.value, 0.5, 1e-12);
+
+        eng.clear();
+        eng.append_token("2(-3)");
+        eng.toggle_sign();
+        CHECK_EQ(eng.display(), std::string("2(3)"));
+        CHECK_NEAR(eng.evaluate().value, 6.0, 1e-12);
     });
 
     add_test("keypad_error_state_and_auto_recovery", [] {

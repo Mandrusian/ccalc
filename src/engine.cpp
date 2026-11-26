@@ -775,13 +775,16 @@ void CalculatorEngine::toggle_sign() {
         return;
     }
 
-    // Unwrap trailing `(-X)` -> `X`
+    // Unwrap trailing `(-X)` -> `X`, preserving `(` when it belongs to a function call or implicit multiplication.
     if (expression_.back() == ')') {
         const std::size_t open = expression_.rfind("(-");
         if (open != std::string::npos) {
             const std::string inner = expression_.substr(open + 2, expression_.size() - open - 3);
             if (inner.find('(') == std::string::npos && inner.find(')') == std::string::npos) {
-                expression_.replace(open, expression_.size() - open, inner);
+                const bool preserve_parens =
+                    open > 0 && (is_ident_char(expression_[open - 1]) || expression_[open - 1] == ')');
+                const std::string replacement = preserve_parens ? ("(" + inner + ")") : inner;
+                expression_.replace(open, expression_.size() - open, replacement);
                 return;
             }
         }

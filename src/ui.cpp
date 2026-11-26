@@ -298,7 +298,8 @@ struct PointerState {
     Vector2 pos{-1000.0f, -1000.0f};
     bool just_pressed = false;
     bool down = false;
-    bool right_or_shift_click = false;
+    bool right_just_pressed = false;
+    bool shift_held = false;
 };
 
 PointerState poll_pointer() {
@@ -322,7 +323,8 @@ PointerState poll_pointer() {
     p.pos = GetMousePosition();
     p.down = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
     p.just_pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
-    p.right_or_shift_click = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
+    p.right_just_pressed = IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
+    p.shift_held = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
 #endif
     return p;
 }
@@ -374,27 +376,13 @@ void handle_keyboard_input(CalculatorEngine& engine, UiState& ui) {
         ui.keypad_mode = (ui.keypad_mode == KeypadMode::Standard) ? KeypadMode::Scientific : KeypadMode::Standard;
     }
 
-    // Numpad fallback keys that may not generate GetCharPressed on all platforms
-    if (IsKeyPressed(KEY_KP_0)) engine.press_digit(0);
-    if (IsKeyPressed(KEY_KP_1)) engine.press_digit(1);
-    if (IsKeyPressed(KEY_KP_2)) engine.press_digit(2);
-    if (IsKeyPressed(KEY_KP_3)) engine.press_digit(3);
-    if (IsKeyPressed(KEY_KP_4)) engine.press_digit(4);
-    if (IsKeyPressed(KEY_KP_5)) engine.press_digit(5);
-    if (IsKeyPressed(KEY_KP_6)) engine.press_digit(6);
-    if (IsKeyPressed(KEY_KP_7)) engine.press_digit(7);
-    if (IsKeyPressed(KEY_KP_8)) engine.press_digit(8);
-    if (IsKeyPressed(KEY_KP_9)) engine.press_digit(9);
-    if (IsKeyPressed(KEY_KP_DECIMAL)) engine.press_decimal();
-    if (IsKeyPressed(KEY_KP_ADD)) engine.press_operator('+');
-    if (IsKeyPressed(KEY_KP_SUBTRACT)) engine.press_operator('-');
-    if (IsKeyPressed(KEY_KP_MULTIPLY)) engine.press_operator('*');
-    if (IsKeyPressed(KEY_KP_DIVIDE)) engine.press_operator('/');
-    if (IsKeyPressed(KEY_KP_EQUAL)) engine.evaluate();
-
-    // Character stream handles shifted symbols (`(`, `)`, `%`, `^`, `!`, `*`, `+`) and letters cleanly.
+    // Character stream handles digits, shifted symbols (`(`, `)`, `%`, `^`, `!`, `*`, `+`), and letters cleanly.
+    bool seen_char[128] = {};
     int cp = GetCharPressed();
     while (cp > 0) {
+        if (cp < 128) {
+            seen_char[cp] = true;
+        }
         if (cp >= '0' && cp <= '9') {
             engine.press_digit(cp - '0');
         } else if (cp == '.') {
@@ -411,6 +399,24 @@ void handle_keyboard_input(CalculatorEngine& engine, UiState& ui) {
         }
         cp = GetCharPressed();
     }
+
+    // Numpad fallback only for keys that did not already produce a character in GetCharPressed().
+    if (!seen_char[static_cast<int>('0')] && IsKeyPressed(KEY_KP_0)) engine.press_digit(0);
+    if (!seen_char[static_cast<int>('1')] && IsKeyPressed(KEY_KP_1)) engine.press_digit(1);
+    if (!seen_char[static_cast<int>('2')] && IsKeyPressed(KEY_KP_2)) engine.press_digit(2);
+    if (!seen_char[static_cast<int>('3')] && IsKeyPressed(KEY_KP_3)) engine.press_digit(3);
+    if (!seen_char[static_cast<int>('4')] && IsKeyPressed(KEY_KP_4)) engine.press_digit(4);
+    if (!seen_char[static_cast<int>('5')] && IsKeyPressed(KEY_KP_5)) engine.press_digit(5);
+    if (!seen_char[static_cast<int>('6')] && IsKeyPressed(KEY_KP_6)) engine.press_digit(6);
+    if (!seen_char[static_cast<int>('7')] && IsKeyPressed(KEY_KP_7)) engine.press_digit(7);
+    if (!seen_char[static_cast<int>('8')] && IsKeyPressed(KEY_KP_8)) engine.press_digit(8);
+    if (!seen_char[static_cast<int>('9')] && IsKeyPressed(KEY_KP_9)) engine.press_digit(9);
+    if (!seen_char[static_cast<int>('.')] && IsKeyPressed(KEY_KP_DECIMAL)) engine.press_decimal();
+    if (!seen_char[static_cast<int>('+')] && IsKeyPressed(KEY_KP_ADD)) engine.press_operator('+');
+    if (!seen_char[static_cast<int>('-')] && IsKeyPressed(KEY_KP_SUBTRACT)) engine.press_operator('-');
+    if (!seen_char[static_cast<int>('*')] && IsKeyPressed(KEY_KP_MULTIPLY)) engine.press_operator('*');
+    if (!seen_char[static_cast<int>('/')] && IsKeyPressed(KEY_KP_DIVIDE)) engine.press_operator('/');
+    if (!seen_char[static_cast<int>('=')] && IsKeyPressed(KEY_KP_EQUAL)) engine.evaluate();
 #endif
 }
 
@@ -424,6 +430,7 @@ void update_and_draw_ui(CalculatorEngine& engine, UiState& ui) {
     const float gap = std::clamp(pad * 0.55f, 6.0f, 12.0f);
 
     const bool wide_split_history = ui.show_history && (screen_w >= 760.0f);
+    const bool compact_history_overlay = ui.show_history && !wide_split_history;
     const float history_panel_w = wide_split_history ? std::clamp(screen_w * 0.34f, 240.0f, 340.0f) : 0.0f;
     const float calc_w = screen_w - (pad * 2.0f) - (wide_split_history ? (history_panel_w + gap) : 0.0f);
 
@@ -484,14 +491,16 @@ void update_and_draw_ui(CalculatorEngine& engine, UiState& ui) {
 
     const float strip_btn_w = (calc_w - gap * static_cast<float>(strip_keys.size() - 1)) /
                               static_cast<float>(strip_keys.size());
-    for (std::size_t i = 0; i < strip_keys.size(); ++i) {
-        const Rectangle r{
-            pad + static_cast<float>(i) * (strip_btn_w + gap),
-            strip_y,
-            strip_btn_w,
-            strip_h
-        };
-        buttons.push_back(build_cell_button(r, strip_keys[i]));
+    if (!compact_history_overlay) {
+        for (std::size_t i = 0; i < strip_keys.size(); ++i) {
+            const Rectangle r{
+                pad + static_cast<float>(i) * (strip_btn_w + gap),
+                strip_y,
+                strip_btn_w,
+                strip_h
+            };
+            buttons.push_back(build_cell_button(r, strip_keys[i]));
+        }
     }
 
     // --- Main Keypad Grid ---
@@ -527,7 +536,6 @@ void update_and_draw_ui(CalculatorEngine& engine, UiState& ui) {
     const float btn_w = (calc_w - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols);
     const float btn_h = (grid_h - gap * static_cast<float>(rows - 1)) / static_cast<float>(rows);
 
-    const bool compact_history_overlay = ui.show_history && !wide_split_history;
     const Rectangle history_rect = wide_split_history
         ? Rectangle{pad + calc_w + gap, pad, history_panel_w, screen_h - pad * 2.0f}
         : Rectangle{pad, display_y + display_h + gap, calc_w, screen_h - (display_y + display_h + gap) - pad};
@@ -592,10 +600,26 @@ void update_and_draw_ui(CalculatorEngine& engine, UiState& ui) {
     const float max_scroll = std::max(0.0f, total_content_h - history_list_rect.height);
 
     if (ui.show_history) {
+        auto recall_at_y = [&](float y, bool recall_expr) {
+            const float rel_y = (y - history_list_rect.y) + ui.history_scroll;
+            const int visual_idx = static_cast<int>(rel_y / (item_h + item_gap));
+            const int count = static_cast<int>(engine.history().size());
+            if (visual_idx >= 0 && visual_idx < count) {
+                const std::size_t real_idx = static_cast<std::size_t>(count - 1 - visual_idx);
+                engine.recall_history(real_idx, recall_expr);
+                if (compact_history_overlay) {
+                    ui.show_history = false;
+                }
+            }
+        };
+
         if (CheckCollisionPointRec(pointer.pos, history_list_rect)) {
             const float wheel = GetMouseWheelMove();
             if (wheel != 0.0f) {
                 ui.history_scroll = std::clamp(ui.history_scroll - wheel * 36.0f, 0.0f, max_scroll);
+            }
+            if (pointer.right_just_pressed) {
+                recall_at_y(pointer.pos.y, true);
             }
         }
         if (pointer.just_pressed && CheckCollisionPointRec(pointer.pos, history_list_rect)) {
@@ -613,16 +637,7 @@ void update_and_draw_ui(CalculatorEngine& engine, UiState& ui) {
         }
         if (!pointer.down && ui.dragging_history) {
             if (!ui.history_drag_moved && CheckCollisionPointRec(pointer.pos, history_list_rect)) {
-                const float rel_y = (pointer.pos.y - history_list_rect.y) + ui.history_scroll;
-                const int visual_idx = static_cast<int>(rel_y / (item_h + item_gap));
-                const int count = static_cast<int>(engine.history().size());
-                if (visual_idx >= 0 && visual_idx < count) {
-                    const std::size_t real_idx = static_cast<std::size_t>(count - 1 - visual_idx);
-                    engine.recall_history(real_idx, pointer.right_or_shift_click);
-                    if (compact_history_overlay) {
-                        ui.show_history = false;
-                    }
-                }
+                recall_at_y(pointer.pos.y, pointer.shift_held);
             }
             ui.dragging_history = false;
         }
